@@ -29,9 +29,12 @@ outcome to the console.
   open http://localhost:8765.
 - **Publish:** in GitHub, go to *Settings → Pages → Deploy from a branch* and
   choose `main` with the `/docs` folder.
-- **Daily refresh:** `.github/workflows/update-data.yml` runs on weekdays. It
-  runs the tests, re-exports the data, and commits `docs/data.json` when the
-  data changed. It can also be started by hand from the *Actions* tab.
+- **Daily refresh:** `.github/workflows/update-data.yml` runs on weekdays at
+  23:00 UTC (07:00 Singapore). It runs the tests, re-exports the data, and
+  commits `docs/data.json` when the data changed ("Update dashboard data"
+  commits). It can also be started by hand from the *Actions* tab.
+- GitHub Pages is not switched on yet, so the dashboard is only available
+  locally until it is.
 
 ## What it does
 
@@ -50,17 +53,17 @@ outcome to the console.
    the last re-centre (July 2022) the band has no fitted parameters, so time
    spent outside it is a real test of the slope assumptions.
 
-## Current findings (data to 22 Nov 2026)
+## Current findings (data to 28 Nov 2026)
 
 | | Hand-set weights + single slope (old) | Inferred rolling weights + MPS calendar (new) |
 |---|---|---|
-| Days outside ±2% band | most of the sample | 36% |
-| Latest position vs centre | +2.5% (outside band) | +0.9% (upper half) |
+| Days outside ±2% band | 85% | 36% |
+| Latest position vs centre | +1.9% (near the upper edge) | +0.8% (upper half) |
 
-- The basket explains about 93% of weekly SGD moves (R² 0.93).
-- USD (~19–21%) and EUR (~13–14%) carry the largest inferred weights. CNY is
-  far below the 20% often assumed (~7–8%), partly because it moves closely
-  with USD.
+- The basket explains about 93% of weekly SGD moves over the full sample (R² 0.93), and about 97% over the latest 104-week window.
+- USD (~21%) and EUR (~13–14%) carry the largest inferred weights. CNY is
+  far below the 20% often assumed: about 8% over the full sample and about 4%
+  in the latest window, partly because it moves closely with USD.
 - The rolling weights show USD's weight rising through 2022–24 and easing
   since 2025.
 - Remaining time outside the band is concentrated in late 2022 to 2024, when
@@ -103,7 +106,8 @@ Outputs:
 
 ## Static deployment
 
-The static deployment bundle lives in `public-site/`.
+`public-site/` is an older static bundle (June 2026) that shows the dashboard
+image only. The interactive page in `docs/` replaces it.
 
 Cloudflare Pages settings:
 
