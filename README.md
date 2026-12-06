@@ -28,14 +28,13 @@ shift and with a +1% shift, and logs the outcome to the console.
 - **Refresh the data:** `python3 export_web.py`, which writes `docs/data.json`.
 - **Preview locally:** `python3 -m http.server 8770 --directory docs`, then
   open http://localhost:8770.
-- **Publish:** in GitHub, go to *Settings → Pages → Deploy from a branch* and
-  choose `main` with the `/docs` folder.
+- **Publish:** Cloudflare Pages deploys `docs/` from `main` on every push
+  (see *Deployment* below).
 - **Daily refresh:** `.github/workflows/update-data.yml` runs on weekdays at
   23:00 UTC (07:00 Singapore). It runs the tests, re-exports the data, and
   commits `docs/data.json` when the data changed ("Update dashboard data"
   commits). It can also be started by hand from the *Actions* tab.
-- GitHub Pages is not switched on yet, so the dashboard is only available
-  locally until it is.
+- Live at https://neer.alvin-lim.com.
 
 ## What it does
 
@@ -126,14 +125,18 @@ Outputs:
 - `sgd_neer_dashboard.png`: the index against the policy band
 - `sgd_basket_inference.png`: rolling weights, OLS intervals, and slope cross-check
 
-## Static deployment
+## Deployment
 
-`public-site/` is an older static bundle (June 2026) that shows the dashboard
-image only. The interactive page in `docs/` replaces it.
+The interactive page in `docs/` is live at https://neer.alvin-lim.com
+(Cloudflare Pages project `sgd-neer-shadow-model`, also at
+sgd-neer-shadow-model.pages.dev). The landing page www.alvin-lim.com links
+to it from the SGD-NEER case study.
 
 Cloudflare Pages settings:
 
+- Production branch: `main`, automatic deployments on
 - Build command: none
-- Build output directory: `public-site`
+- Build output directory: `docs`
 
-The public site serves `index.html`, `sgd_neer_dashboard.png`, and `Preview.png`.
+Every push to `main`, including the daily "Update dashboard data" commits,
+redeploys the site.
