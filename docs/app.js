@@ -2,8 +2,8 @@
  *
  * data.json (written by export_web.py) carries the shadow index for each
  * weight mode plus the MAS policy calendar. The policy band is recomputed here
- * with the same rules as policy_band.py, so slope and band-width edits update
- * every number on the page instantly.
+ * with the same rules as policy_band.py, so slope, band-width and centre-shift
+ * edits update every number on the page instantly.
  */
 "use strict";
 
@@ -13,7 +13,7 @@ const MOVE_LABELS = { slope_up: "Slope raised", slope_down: "Slope reduced", rec
 const MIN_REGIME_OBS = 120;
 
 let DATA = null;
-const state = { mode: null, band: 2, slopes: {} };
+const state = { mode: null, band: 2, offset: 0, slopes: {} };
 
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -39,7 +39,10 @@ function slopeAt(iso) {
 }
 
 // ---------- model: mirror of policy_band.build_piecewise_center ----------
-function computeBand(index) {
+// opts.band (half-width, %) and opts.offset (re-centre level shift, %) default to the controls.
+function computeBand(index, opts = {}) {
+  const bandPct = opts.band ?? state.band;
+  const offsetPct = opts.offset ?? state.offset;
   const dates = DATA.dates;
   const n = dates.length;
   const t = dates.map((d) => Date.parse(d + "T00:00:00Z"));
@@ -64,17 +67,18 @@ function computeBand(index) {
   for (let k = 1; k < bounds.length - 1; k++) {
     const start = bounds[k], end = bounds[k + 1];
     const lo = Math.max(start - lookback, 0);
-    const level = start > lo ? mean(logI, lo, start) : logI[start];
+    const level = (start > lo ? mean(logI, lo, start) : logI[start]) + Math.log1p(offsetPct / 100);
     for (let i = start; i < end; i++) logC[i] = level + growth[i] - growth[start];
   }
 
-  const half = state.band / 100;
+  const half = bandPct / 100;
   const center = Array.from(logC, Math.exp);
   const upper = center.map((c) => c * (1 + half));
   const lower = center.map((c) => c * (1 - half));
   const deviation = index.map((v, i) => (v / center[i] - 1) * 100);
-  const outsideCount = deviation.filter((d) => Math.abs(d) > state.band).length;
-  return { center, upper, lower, deviation, share: outsideCount / n, gap: deviation[n - 1] };
+  const outsideCount = deviation.filter((d) => Math.abs(d) > bandPct).length;
+  const maxAbs = deviation.reduce((m, d) => Math.max(m, Math.abs(d)), 0);
+  return { center, upper, lower, deviation, share: outsideCount / n, gap: deviation[n - 1], maxAbs };
 }
 
 function zoneText(gap) {
@@ -296,7 +300,36 @@ function renderKpis(band) {
   $("k-room-sub").textContent = gap <= half ? "before the estimated ceiling" : "above the estimated ceiling";
   $("k-slope").textContent = `${slopeAt(DATA.dates[DATA.dates.length - 1]).toFixed(2)}% p.a.`;
   $("k-out").textContent = `${(band.share * 100).toFixed(0)}%`;
-  $("k-out-sub").textContent = `of days since ${monthTag(DATA.dates[0])}. Lower means a better model fit`;
+  $("k-out-sub").textContent = `of days since ${monthTag(DATA.dates[0])}. A ±${band.maxAbs.toFixed(1)}% band would hold every day`;
+}
+
+function renderSensitivity(index, band) {
+  // Grid of (centre shift x band width), recomputed with the current slopes and basket.
+  const { widths, offsets } = DATA.meta.sensitivity;
+  const runs = offsets.map((o) => computeBand(index, { offset: o }));
+  const gaps = runs.map((r) => r.gap);
+  $("sens-summary").textContent =
+    `With your current settings, a band of ±${band.maxAbs.toFixed(2)}% would hold every day since ${monthTag(DATA.dates[0])}. ` +
+    `Shifting the centre by ${fmtPct(Math.min(...offsets), 1)} to ${fmtPct(Math.max(...offsets), 1)} moves today's position ` +
+    `between ${fmtPct(Math.min(...gaps))} and ${fmtPct(Math.max(...gaps))}.`;
+
+  const table = $("sens-table");
+  table.textContent = "";
+  const head = table.createTHead().insertRow();
+  ["Centre shift", "Today vs centre", ...widths.map((w) => `Days outside ±${w}%`)].forEach((h, i) => {
+    const th = document.createElement("th"); th.textContent = h; if (i) th.className = "num"; head.appendChild(th);
+  });
+  const body = table.createTBody();
+  offsets.forEach((o, k) => {
+    const r = body.insertRow();
+    if (Math.abs(o - state.offset) < 1e-9) r.className = "current";
+    const cells = [fmtPct(o, 1), fmtPct(runs[k].gap),
+      ...widths.map((w) => {
+        const share = runs[k].deviation.filter((d) => Math.abs(d) > w).length / runs[k].deviation.length;
+        return `${(share * 100).toFixed(0)}%`;
+      })];
+    cells.forEach((v, i) => { const td = r.insertCell(); td.textContent = v; if (i) td.className = "num"; });
+  });
 }
 
 function render() {
@@ -305,10 +338,11 @@ function render() {
   renderKpis(band);
   renderMain(index, band);
   renderPosition(band);
+  renderSensitivity(index, band);
   renderSlope();
   $("meta").textContent = `Data to ${longDate(DATA.meta.last_date)} · updated ${DATA.meta.generated_utc} · ` +
     `basket: ${DATA.modes[state.mode].label.toLowerCase()}`;
-  window.__model = { gap: band.gap, share: band.share, mode: state.mode, band: state.band };
+  window.__model = { gap: band.gap, share: band.share, mode: state.mode, band: state.band, offset: state.offset };
 }
 
 function renderStatic() {
@@ -373,11 +407,14 @@ function buildSlopeTable() {
 function resetState() {
   state.mode = DATA.meta.default_mode;
   state.band = DATA.meta.default_band_pct;
+  state.offset = DATA.meta.default_offset_pct ?? 0;
   state.slopes = {};
   for (const e of bandEvents()) state.slopes[e.date] = e.slope_after;
   $("mode").value = state.mode;
   $("band").value = state.band;
   $("band-out").textContent = `±${state.band}%`;
+  $("offset").value = state.offset;
+  $("offset-out").textContent = fmtPct(state.offset, 2);
 }
 
 function initControls() {
@@ -391,17 +428,29 @@ function initControls() {
     $("band-out").textContent = `±${state.band}%`;
     render();
   });
+  $("offset").addEventListener("input", (ev) => {
+    state.offset = parseFloat(ev.target.value);
+    $("offset-out").textContent = fmtPct(state.offset, 2);
+    render();
+  });
   $("reset").addEventListener("click", () => { resetState(); buildSlopeTable(); render(); });
 }
 
 function checkAgainstPython() {
   // On default settings the browser must reproduce the Python numbers.
+  // Checked twice: with no centre shift, and with the shift Python exported as a second reference.
   const ref = DATA.meta.python_check[state.mode];
-  const band = computeBand(DATA.modes[state.mode].index);
-  const ok = Math.abs(band.gap - ref.latest_deviation_pct) < 0.01 && Math.abs(band.share - ref.share_outside_band) < 0.002;
-  console[ok ? "info" : "warn"](`[shadow-neer] browser vs python (${state.mode}): gap ${band.gap.toFixed(4)} vs ` +
-    `${ref.latest_deviation_pct}, share ${band.share.toFixed(4)} vs ${ref.share_outside_band} -> ${ok ? "MATCH" : "MISMATCH"}`);
-  return ok;
+  const cases = [["no shift", ref, 0]];
+  if (ref.shifted) cases.push([`shift ${fmtPct(ref.shifted.offset_pct, 1)}`, ref.shifted, ref.shifted.offset_pct]);
+  let allOk = true;
+  for (const [label, r, offset] of cases) {
+    const band = computeBand(DATA.modes[state.mode].index, { band: DATA.meta.default_band_pct, offset });
+    const ok = Math.abs(band.gap - r.latest_deviation_pct) < 0.01 && Math.abs(band.share - r.share_outside_band) < 0.002;
+    allOk = allOk && ok;
+    console[ok ? "info" : "warn"](`[shadow-neer] browser vs python (${state.mode}, ${label}): gap ${band.gap.toFixed(4)} vs ` +
+      `${r.latest_deviation_pct}, share ${band.share.toFixed(4)} vs ${r.share_outside_band} -> ${ok ? "MATCH" : "MISMATCH"}`);
+  }
+  return allOk;
 }
 
 // ---------- boot ----------

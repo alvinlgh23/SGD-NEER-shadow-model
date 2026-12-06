@@ -11,8 +11,10 @@ import pandas as pd
 import yfinance as yf
 
 from basket_inference import infer_basket
+from fx_cleaning import remove_reversal_spikes
 from mps_calendar import INITIAL_SLOPE, MPS_EVENTS, NEXT_REVIEW_LABEL
-from policy_band import band_diagnostics, build_piecewise_center, implied_regime_slopes, slope_schedule
+from policy_band import (band_diagnostics, build_piecewise_center, implied_regime_slopes, sensitivity_grid,
+                         slope_schedule)
 
 warnings.filterwarnings("ignore")
 
@@ -61,6 +63,13 @@ PROXY_BASKET = {
 
 FIXED_BAND = 0.02  # +/-2% half-width, common market estimate (undisclosed)
 
+# Sensitivity scenarios. Most of the 2022-24 time outside the +/-2% band comes
+# from one level gap of about 1% that opened in Jul-Oct 2022. The data cannot
+# tell whether the band is wider or MAS's re-centre level sat above the proxy's,
+# so results are reported across both (see policy_band.sensitivity_grid).
+SENSITIVITY_WIDTHS = (2.0, 2.5, 3.0)        # band half-width, %
+SENSITIVITY_OFFSETS = (0.0, 0.5, 1.0)       # shift of every re-centre level, %
+
 
 def normalize_weights(basket):
     weights = pd.Series({ccy: weight for _, (ccy, weight) in basket.items()})
@@ -98,7 +107,8 @@ def download_sgd_crosses(basket):
         raise RuntimeError(f"No price history returned for: {', '.join(missing)}")
 
     gap_ratio = raw.isna().mean().sort_values(ascending=False)
-    data = raw.ffill().dropna()
+    data, spikes = remove_reversal_spikes(raw.ffill().dropna())
+    data.attrs["spikes_removed"] = spikes.to_dict()
 
     if len(data) < 260:
         raise RuntimeError("Not enough overlapping data to build a stable index.")
@@ -146,11 +156,16 @@ def latest_weights(weights):
     return weights.iloc[-1] if isinstance(weights, pd.DataFrame) else weights
 
 
+def position_range(sens):
+    latest = sens.drop_duplicates("offset_pct")["latest_deviation_pct"]
+    return float(latest.min()), float(latest.max())
+
+
 def print_section(title):
     print(f"\n{'=' * 66}\n{title}\n{'=' * 66}")
 
 
-def latest_snapshot(index, returns, center, weights, assumed, inference, regimes, band, data, gap_ratio):
+def latest_snapshot(index, returns, center, weights, assumed, inference, regimes, band, data, gap_ratio, sens):
     latest_vol = returns.rolling(21).std().iloc[-1] * np.sqrt(252) * 100
 
     print_section(f"SHADOW S$NEER PROXY - LATEST SNAPSHOT ({WEIGHT_MODE} weights)")
@@ -160,6 +175,19 @@ def latest_snapshot(index, returns, center, weights, assumed, inference, regimes
     print(f"Share of days outside band: {band['share_outside_band']:.1%}   "
           f"Max |deviation|: {band['max_deviation_pct']:.2f}%")
     print(f"21d annualised volatility: {latest_vol:.2f}%   Latest USD per SGD: {data['USD'].iloc[-1]:.4f}")
+    by_year = "  ".join(f"{y}: {v:.0%}" for y, v in band["share_outside_by_year"].items())
+    print(f"Days outside band by year: {by_year}")
+
+    print_section("SENSITIVITY: RE-CENTRE LEVEL SHIFT x BAND HALF-WIDTH")
+    print(f"Smallest band that holds every day: +/-{band['max_deviation_pct']:.2f}%")
+    lo, hi = position_range(sens)
+    print(f"Latest position across level shifts {min(SENSITIVITY_OFFSETS):+.1f}% to "
+          f"{max(SENSITIVITY_OFFSETS):+.1f}%: {lo:+.2f}% to {hi:+.2f}%")
+    table = sens.pivot(index="offset_pct", columns="half_width_pct", values="share_outside_band")
+    table.index = [f"shift {v:+.1f}%" for v in table.index]
+    table.columns = [f"+/-{v:g}% band" for v in table.columns]
+    print("Share of days outside band:")
+    print(table.map(lambda v: f"{v:6.1%}").to_string())
 
     print_section("BASKET WEIGHTS: ASSUMED vs INFERRED (Frankel-Wei, CHF numeraire)")
     current = latest_weights(weights)
@@ -185,6 +213,11 @@ def latest_snapshot(index, returns, center, weights, assumed, inference, regimes
         print("\nUnverified calendar rows (check MAS statements):")
         for e in unverified:
             print(f"  {e.date.date()} {e.action}: {e.note}")
+
+    spikes = {c: n for c, n in data.attrs.get("spikes_removed", {}).items() if n}
+    if spikes:
+        print("\nOne-day reversal spikes removed from Yahoo quotes: "
+              + ", ".join(f"{c} {n}" for c, n in sorted(spikes.items(), key=lambda kv: -kv[1])))
 
     notable_gaps = gap_ratio[gap_ratio > 0.01]
     if not notable_gaps.empty:
@@ -247,7 +280,7 @@ def current_slope(index):
     return slope_schedule(index.index[-1:], MPS_EVENTS, INITIAL_SLOPE).iloc[0]
 
 
-def plot_dashboard(data, index, returns, component_returns, center, weights, assumed, band):
+def plot_dashboard(data, index, returns, component_returns, center, weights, assumed, band, sens):
     p = PALETTE
     half = FIXED_BAND * 100
     upper = center * (1 + FIXED_BAND)
@@ -284,12 +317,15 @@ def plot_dashboard(data, index, returns, component_returns, center, weights, ass
              "undisclosed; everything shown is an estimate.", color=p["muted"], fontsize=10)
 
     in_band = abs(gap) <= half
+    pos_lo, pos_hi = position_range(sens)
     kpis = [
-        ("Position vs centre", f"{gap:+.2f}%", f"band estimated at +/-{half:.0f}%", p["green"] if in_band else p["red"]),
+        ("Position vs centre", f"{gap:+.2f}%", f"{pos_lo:+.1f}% to {pos_hi:+.1f}% if centre is set higher",
+         p["green"] if in_band else p["red"]),
         ("Room to upper edge", f"{half - gap:.2f}%", "before est. ceiling" if gap <= half else "already above",
          p["teal"] if gap <= half else p["red"]),
         ("Estimated slope", f"{slope_now:.2f}% p.a.", "pace of allowed appreciation", p["gold"]),
-        ("Days outside band", f"{band['share_outside_band']:.0%}", f"since {index.index[0]:%b %Y}, model check", p["muted"]),
+        ("Days outside band", f"{band['share_outside_band']:.0%}",
+         f"+/-{band['max_deviation_pct']:.1f}% band would hold every day", p["muted"]),
         ("Next MAS review", NEXT_REVIEW_LABEL, "date to confirm on mas.gov.sg", p["muted"]),
     ]
     for i, (label, value, sub, accent) in enumerate(kpis):
@@ -480,12 +516,13 @@ def main(show=True):
     center, _ = build_piecewise_center(index, MPS_EVENTS, INITIAL_SLOPE)
     regimes = implied_regime_slopes(index, MPS_EVENTS, INITIAL_SLOPE)
     band = band_diagnostics(index, center, FIXED_BAND)
+    sens = sensitivity_grid(index, MPS_EVENTS, INITIAL_SLOPE, SENSITIVITY_WIDTHS, SENSITIVITY_OFFSETS)
 
     print(f"Data loaded: {len(data)} observations, {len(data.columns)} SGD crosses")
     print(f"Date range: {data.index[0].date()} -> {data.index[-1].date()}")
 
-    latest_snapshot(index, returns, center, weights, assumed, inference, regimes, band, data, gap_ratio)
-    plot_dashboard(data, index, returns, component_returns, center, weights, assumed, band)
+    latest_snapshot(index, returns, center, weights, assumed, inference, regimes, band, data, gap_ratio, sens)
+    plot_dashboard(data, index, returns, component_returns, center, weights, assumed, band, sens)
     plot_inference(inference, regimes, assumed)
     if show:
         plt.show()

@@ -11,7 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from basket_inference import constrained_weights, infer_basket, ols_with_se  # noqa: E402
 from mps_calendar import MPSEvent  # noqa: E402
-from policy_band import build_piecewise_center, implied_regime_slopes, slope_schedule  # noqa: E402
+from fx_cleaning import remove_reversal_spikes  # noqa: E402
+from policy_band import (band_diagnostics, build_piecewise_center, implied_regime_slopes,  # noqa: E402
+                         sensitivity_grid, slope_schedule)
 import SGD  # noqa: E402
 
 TRUE_W = {"USD": 0.4, "EUR": 0.3, "CNY": 0.2, "JPY": 0.1}
@@ -120,3 +122,43 @@ def test_daily_weight_path_has_no_lookahead():
     path = SGD.daily_weight_path(roll, dates, ["a", "b"])
     assert path.loc["2022-01-14", "a"] == 0.2  # Friday's own window not yet usable
     assert path.loc["2022-01-17", "a"] == 0.8
+
+
+def test_reversal_spikes_removed_but_real_moves_kept():
+    dates = pd.bdate_range("2022-01-03", periods=12)
+    a = pd.Series(100.0, index=dates)
+    a.iloc[4] = 104.0                 # one-day spike that fully reverses
+    b = pd.Series(100.0, index=dates)
+    b.iloc[6:] = 104.0                # genuine level shift, no reversal
+    c = pd.Series(100.0, index=dates)
+    c.iloc[-1] = 104.0                # latest tick: cannot be checked, so kept
+    cleaned, counts = remove_reversal_spikes(pd.DataFrame({"a": a, "b": b, "c": c}))
+    assert (cleaned["a"] == 100.0).all()
+    assert cleaned["b"].equals(b)
+    assert cleaned["c"].iloc[-1] == 104.0
+    assert counts.to_dict() == {"a": 1, "b": 0, "c": 0}
+
+
+def test_recentre_offset_shifts_only_recentred_segments():
+    dates = pd.bdate_range("2022-01-03", "2022-12-30")
+    t = (dates - dates[0]).days.to_numpy() / 365.25
+    index = pd.Series(100 * np.exp(0.01 * t), index=dates)
+    base, _ = build_piecewise_center(index, _events(), initial_slope=1.0)
+    shifted, _ = build_piecewise_center(index, _events(), initial_slope=1.0, recentre_offset_pct=1.0)
+    k = dates.searchsorted(pd.Timestamp("2022-07-01"))
+    assert np.allclose(shifted.iloc[:k], base.iloc[:k])            # fitted first segment untouched
+    assert np.allclose(shifted.iloc[k:] / base.iloc[k:], 1.01)     # every later point shifted by +1%
+
+
+def test_sensitivity_grid_wider_band_never_worse():
+    rng = np.random.default_rng(3)
+    dates = pd.bdate_range("2022-01-03", "2023-12-29")
+    index = pd.Series(100 * np.exp(np.cumsum(rng.normal(0, 0.003, len(dates)))), index=dates)
+    grid = sensitivity_grid(index, _events(), 1.0, widths=(1.0, 2.0, 3.0), offsets=(0.0, 1.0))
+    assert len(grid) == 6
+    for _, g in grid.groupby("offset_pct"):
+        assert g.sort_values("half_width_pct")["share_outside_band"].is_monotonic_decreasing
+    center, _ = build_piecewise_center(index, _events(), 1.0)
+    diag = band_diagnostics(index, center, 0.02)
+    # A band as wide as the largest deviation holds every day.
+    assert band_diagnostics(index, center, diag["max_deviation_pct"] / 100 + 1e-9)["share_outside_band"] == 0.0

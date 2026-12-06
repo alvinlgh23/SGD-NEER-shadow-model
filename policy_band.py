@@ -9,6 +9,12 @@ Rules:
   inside the sample; it is fitted by least squares on that first segment.
   After a re-centre the path is fully determined by the calendar, so any drift
   outside the band is a genuine test of the slope assumptions.
+
+Sensitivity: the proxy's level and MAS's true S$NEER level need not match, and
+the band width is unknown. ``recentre_offset_pct`` shifts every re-centre level
+by a fixed percentage (MAS's "prevailing level" sitting above or below the
+proxy's). The data cannot tell this shift apart from a wider band, so
+``sensitivity_grid`` reports results across both.
 """
 
 import numpy as np
@@ -30,11 +36,13 @@ def _recentre_events(events, dates):
             if e.action == "recentre" and dates[0] < e.date <= dates[-1]]
 
 
-def build_piecewise_center(index, events, initial_slope=0.0, slope_overrides=None):
+def build_piecewise_center(index, events, initial_slope=0.0, slope_overrides=None,
+                           recentre_offset_pct=0.0):
     """Return (centre series, info dict).
 
     ``slope_overrides`` optionally maps event dates to replacement slopes,
     used when comparing assumed vs data-implied slopes.
+    ``recentre_offset_pct`` shifts every re-centre level by that percentage.
     """
     if slope_overrides:
         events = [
@@ -64,6 +72,7 @@ def build_piecewise_center(index, events, initial_slope=0.0, slope_overrides=Non
         start, end = boundaries[k], boundaries[k + 1]
         lo = max(start - RECENTRE_LOOKBACK, 0)
         level = np.mean(log_index[lo:start]) if start > lo else log_index[start]
+        level += np.log1p(recentre_offset_pct / 100.0)
         log_center[start:end] = level + (log_growth[start:end] - log_growth[start])
         recentre_levels[ev.date] = float(np.exp(level))
 
@@ -111,5 +120,23 @@ def band_diagnostics(index, center, half_width=0.02):
         "share_outside_band": float(outside.mean()),
         "max_deviation_pct": float(deviation.abs().max() * 100),
         "latest_deviation_pct": float(deviation.iloc[-1] * 100),
+        "share_outside_by_year": outside.groupby(deviation.index.year).mean().to_dict(),
         "deviation": deviation * 100,
     }
+
+
+def sensitivity_grid(index, events, initial_slope=0.0, widths=(2.0, 2.5, 3.0), offsets=(0.0, 0.5, 1.0)):
+    """Latest position and fit for each (re-centre offset, band half-width) pair, in %."""
+    rows = []
+    for offset in offsets:
+        center, _ = build_piecewise_center(index, events, initial_slope, recentre_offset_pct=offset)
+        for width in widths:
+            diag = band_diagnostics(index, center, width / 100)
+            rows.append({
+                "offset_pct": offset,
+                "half_width_pct": width,
+                "latest_deviation_pct": diag["latest_deviation_pct"],
+                "room_to_upper_pct": width - diag["latest_deviation_pct"],
+                "share_outside_band": diag["share_outside_band"],
+            })
+    return pd.DataFrame(rows)

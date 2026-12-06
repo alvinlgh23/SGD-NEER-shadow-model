@@ -17,16 +17,17 @@ reverse-engineer both from public FX data.
 
 - switch between basket-weight modes
 - change the band width
+- shift the centre level (every MAS re-centre moved up or down by a set %)
 - edit the slope of each MAS policy move
-- every number and chart updates live
+- every number and chart updates live, including a sensitivity table
 
 The page recomputes the policy band in the browser. On load it checks its
-result against the Python numbers stored in `docs/data.json`, and logs the
-outcome to the console.
+result against the Python numbers stored in `docs/data.json`, with no centre
+shift and with a +1% shift, and logs the outcome to the console.
 
 - **Refresh the data:** `python3 export_web.py`, which writes `docs/data.json`.
-- **Preview locally:** `python3 -m http.server 8765 --directory docs`, then
-  open http://localhost:8765.
+- **Preview locally:** `python3 -m http.server 8770 --directory docs`, then
+  open http://localhost:8770.
 - **Publish:** in GitHub, go to *Settings → Pages → Deploy from a branch* and
   choose `main` with the `/docs` folder.
 - **Daily refresh:** `.github/workflows/update-data.yml` runs on weekdays at
@@ -53,12 +54,12 @@ outcome to the console.
    the last re-centre (July 2022) the band has no fitted parameters, so time
    spent outside it is a real test of the slope assumptions.
 
-## Current findings (data to 28 Nov 2026)
+## Current findings (data to 6 Dec 2026)
 
 | | Hand-set weights + single slope (old) | Inferred rolling weights + MPS calendar (new) |
 |---|---|---|
-| Days outside ±2% band | 85% | 36% |
-| Latest position vs centre | +1.9% (near the upper edge) | +0.8% (upper half) |
+| Days outside ±2% band | 85% | 37% |
+| Latest position vs centre | +2.0% (at the upper edge) | +0.8% (upper half) |
 
 - The basket explains about 93% of weekly SGD moves over the full sample (R² 0.93), and about 97% over the latest 104-week window.
 - USD (~21%) and EUR (~13–14%) carry the largest inferred weights. CNY is
@@ -66,9 +67,25 @@ outcome to the console.
   in the latest window, partly because it moves closely with USD.
 - The rolling weights show USD's weight rising through 2022–24 and easing
   since 2025.
-- Remaining time outside the band is concentrated in late 2022 to 2024, when
-  the proxy sits about 0.5–1% above the estimated upper edge. Possible causes
-  are proxy error, or a 2022–24 slope or width different from the assumed one.
+- Remaining time outside the band is concentrated in 2023–24 (83% and 74% of
+  days); 2025–26 has none. It comes from one gap of about 1% that opened
+  between the July 2022 re-centre and the October 2022 statement: the proxy
+  rose 3.4% in 3.5 months, about 1.4 points of it from MYR, which had a 23%
+  weight in the rolling window at the time.
+- Two one-parameter fixes explain it almost fully, and the data cannot tell
+  them apart:
+
+  | Days outside band | ±2% | ±2.5% | ±3% |
+  |---|---|---|---|
+  | Centre as estimated | 37% | 10% | 1% |
+  | Centre +0.5% | 9% | 1% | 0% |
+  | Centre +1.0% | 1% | 0% | 0% |
+
+  Checked and ruled out as the cause: bad Yahoo ticks, the re-centre lookback
+  length, and the slopes (Oct 2022 would need about 3% p.a. instead of 2%).
+- **So the current position is uncertain by about 1 point:** +0.8% with the
+  centre as estimated, about −0.2% if the centre is 1% higher. A ±3.4% band
+  would hold every day since January 2022.
 
 ## Accuracy notes
 
@@ -79,7 +96,10 @@ outcome to the console.
   (currently July 2026) rely on press reports; check them against
   [MAS monetary policy statements](https://www.mas.gov.sg/monetary-policy).
 - Restricted currencies (CNY, KRW, TWD, INR, IDR) use Yahoo quotes, which can
-  be stale or noisy.
+  be stale or noisy. One-day spikes above 2% that reverse the next day are
+  removed (`fx_cleaning.py`); THB alone had about 60 of them since 2022. The
+  latest day cannot be checked this way, so a bad tick there stays until the
+  next update.
 - Weekly returns are used for the regression because Asian and Western FX
   closes are asynchronous.
 
@@ -90,6 +110,8 @@ In `SGD.py`:
 - `WEIGHT_MODE`: `"inferred_rolling"` (default), `"inferred_full"` or `"assumed"`
 - `ROLLING_WINDOW_WEEKS`: regression window length
 - `FIXED_BAND`: half-width of the estimated band
+- `SENSITIVITY_WIDTHS`, `SENSITIVITY_OFFSETS`: band widths and centre shifts in
+  the sensitivity table
 
 ## Run
 
