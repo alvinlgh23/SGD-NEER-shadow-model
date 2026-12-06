@@ -103,7 +103,8 @@ input[type=range] { accent-color: var(--accent); }
 table.plain { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.plain th, table.plain td { text-align: left; padding: 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
 table.plain th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
-table.plain td.num { font-variant-numeric: tabular-nums; text-align: right; }
+table.plain td.num, table.plain th.num { font-variant-numeric: tabular-nums; text-align: right; }
+table.plain tr.current td { background: var(--band-upper); font-weight: 600; }
 details summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-top: 10px; }
 .legend-note { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
 footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
@@ -148,6 +149,10 @@ footer p { margin: 4px 0; }
       <input type="range" id="band" min="1" max="3.5" step="0.25">
       <output id="band-out" for="band"></output>
     </label>
+    <label>Centre level shift
+      <input type="range" id="offset" min="-1" max="2" step="0.25" title="Shifts every MAS re-centre level: tests whether MAS's prevailing level sat above or below the proxy's">
+      <output id="offset-out" for="offset"></output>
+    </label>
     <button type="button" id="reset">Reset to defaults</button>
     <span class="hint">Edit the slope of each policy move in the table further down.</span>
   </section>
@@ -162,6 +167,14 @@ footer p { margin: 4px 0; }
     <h2>Where the Singapore dollar sits inside the band</h2>
     <p class="sub">Deviation from the estimated centre, in %. The shaded area is the band. MAS normally lets the currency drift towards an edge, then holds it there.</p>
     <div id="chart-pos" class="chart short" role="img" aria-label="Deviation from the estimated band centre over time"></div>
+  </section>
+
+  <section class="card">
+    <h2>How sure is the position?</h2>
+    <p class="sub">Most of the time outside a ±2% band falls in 2022–24. It comes from one gap of about 1% that opened between the July 2022 re-centre and the October 2022 statement, when a large MYR weight in the rolling basket pushed the proxy up. Two fixes fit the data equally well: a wider band, or a centre about 1% higher than the proxy's re-centre level. The data cannot tell them apart, and they give different answers for today.</p>
+    <p class="sub" id="sens-summary"></p>
+    <table class="plain" id="sens-table"></table>
+    <p class="legend-note">Use the "Centre level shift" control above to apply a row to every chart. The highlighted row is the current setting.</p>
   </section>
 
   <section class="card" id="slopes-card">
@@ -214,8 +227,8 @@ footer p { margin: 4px 0; }
         <tr><td>Basket weights</td><td><span class="status est">≈ Estimated</span></td><td>Frankel-Wei regression: weekly returns, CHF numeraire, 12 currencies</td></tr>
         <tr><td>Slope of each regime</td><td><span class="status est">≈ Estimated</span></td><td>Bank-research style assumptions; you can edit them above</td></tr>
         <tr><td>Band width (±2% default)</td><td><span class="status est">≈ Estimated</span></td><td>Common market estimate; MAS does not disclose it</td></tr>
-        <tr><td>Centre level</td><td><span class="status est">≈ Estimated</span></td><td>Re-centred to the prevailing index level on MAS re-centring dates</td></tr>
-        <tr><td>FX prices</td><td><span class="status ok">✓ Observed</span></td><td>Yahoo Finance daily closes. Restricted currencies (CNY, KRW, TWD, INR, IDR) can be stale</td></tr>
+        <tr><td>Centre level</td><td><span class="status est">≈ Estimated</span></td><td>Re-centred to the prevailing index level on MAS re-centring dates. Uncertain by about 1%; see "How sure is the position?"</td></tr>
+        <tr><td>FX prices</td><td><span class="status ok">✓ Observed</span></td><td>Yahoo Finance daily closes. Restricted currencies (CNY, KRW, TWD, INR, IDR) can be stale. One-day spikes that reverse the next day are removed</td></tr>
       </tbody>
     </table>
   </section>

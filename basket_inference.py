@@ -22,6 +22,8 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
+from fx_cleaning import remove_reversal_spikes
+
 NUMERAIRE = "CHF"
 CANDIDATES = ["USD", "CNY", "MYR", "EUR", "JPY", "KRW", "TWD", "IDR", "THB", "AUD", "INR", "GBP"]
 WEEKS_PER_YEAR = 52
@@ -39,7 +41,7 @@ def download_usd_quotes(currencies, start):
     missing = [c for c in tickers.values() if c not in raw or raw[c].isna().all()]
     if missing:
         raise RuntimeError(f"No Yahoo history for: {', '.join(missing)}")
-    per_usd = raw.ffill().dropna()
+    per_usd, _ = remove_reversal_spikes(raw.ffill().dropna())
     per_usd["USD"] = 1.0
     return per_usd
 

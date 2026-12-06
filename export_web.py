@@ -19,6 +19,7 @@ from mps_calendar import INITIAL_SLOPE, MPS_EVENTS, NEXT_REVIEW_LABEL
 from policy_band import RECENTRE_LOOKBACK, build_piecewise_center, band_diagnostics, implied_regime_slopes
 
 OUT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "data.json")
+CHECK_OFFSET_PCT = 1.0  # second reference point, to check the browser's re-centre shift
 MODE_LABELS = {
     "inferred_rolling": "Inferred, rolling 2-year window",
     "inferred_full": "Inferred, full sample",
@@ -61,9 +62,16 @@ def build_payload():
         # Reference numbers so the browser implementation can be checked against Python.
         center, _ = build_piecewise_center(index, MPS_EVENTS, INITIAL_SLOPE)
         diag = band_diagnostics(index, center, SGD.FIXED_BAND)
+        shifted, _ = build_piecewise_center(index, MPS_EVENTS, INITIAL_SLOPE, recentre_offset_pct=CHECK_OFFSET_PCT)
+        diag_shift = band_diagnostics(index, shifted, SGD.FIXED_BAND)
         checks[mode] = {
             "latest_deviation_pct": round(diag["latest_deviation_pct"], 4),
             "share_outside_band": round(diag["share_outside_band"], 4),
+            "shifted": {
+                "offset_pct": CHECK_OFFSET_PCT,
+                "latest_deviation_pct": round(diag_shift["latest_deviation_pct"], 4),
+                "share_outside_band": round(diag_shift["share_outside_band"], 4),
+            },
         }
 
     ols = inference["ols"].drop(index="const")
@@ -76,6 +84,9 @@ def build_payload():
             "last_date": str(data.index[-1].date()),
             "next_review": NEXT_REVIEW_LABEL,
             "default_band_pct": SGD.FIXED_BAND * 100,
+            "default_offset_pct": 0.0,
+            "sensitivity": {"widths": list(SGD.SENSITIVITY_WIDTHS), "offsets": list(SGD.SENSITIVITY_OFFSETS)},
+            "spikes_removed": {c: int(n) for c, n in data.attrs.get("spikes_removed", {}).items() if n},
             "initial_slope_pct": INITIAL_SLOPE,
             "recentre_lookback": RECENTRE_LOOKBACK,
             "default_mode": SGD.WEIGHT_MODE,
