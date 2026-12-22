@@ -190,6 +190,7 @@ MAS_DECISIONS = {
     "2026-07-27": ("up", False),
     "2026-10-14": ("same", False),
 }
+LAST_PINNED = pd.Timestamp(max(MAS_DECISIONS))  # later reviews are not pinned here
 
 
 def _slope_moves():
@@ -202,8 +203,8 @@ def _slope_moves():
 
 
 def test_calendar_matches_mas_decision_table():
-    last = pd.Timestamp(max(MAS_DECISIONS))  # later reviews are not pinned here
-    calendar = {str(e.date.date()): (move, e.action == "recentre") for e, move in _slope_moves() if e.date <= last}
+    calendar = {str(e.date.date()): (move, e.action == "recentre")
+                for e, move in _slope_moves() if e.date <= LAST_PINNED}
     assert calendar == MAS_DECISIONS
 
 
@@ -211,7 +212,9 @@ def test_calendar_slopes_agree_with_each_action():
     assert [e.date for e in MPS_EVENTS] == sorted(e.date for e in MPS_EVENTS)
     for event, move in _slope_moves():
         if event.action == "recentre":
-            # A re-centre may come with a slope rise (April 2022) or leave the slope alone.
-            assert move == MAS_DECISIONS[str(event.date.date())][0], event
+            # A re-centre may move the slope or leave it alone, so only MAS's table
+            # can say which. A later, unpinned one has nothing to be checked against.
+            if event.date <= LAST_PINNED:
+                assert move == MAS_DECISIONS[str(event.date.date())][0], event
         else:
             assert move == {"slope_up": "up", "slope_down": "down", "hold": "same"}[event.action], event
