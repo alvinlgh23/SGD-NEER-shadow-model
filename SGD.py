@@ -63,12 +63,12 @@ PROXY_BASKET = {
 
 FIXED_BAND = 0.02  # +/-2% half-width, common market estimate (undisclosed)
 
-# Sensitivity scenarios. Most of the 2022-24 time outside the +/-2% band comes
-# from one level gap of about 1% that opened in Jul-Oct 2022. The data cannot
-# tell whether the band is wider or MAS's re-centre level sat above the proxy's,
-# so results are reported across both (see policy_band.sensitivity_grid).
+# Sensitivity scenarios. MAS discloses neither the band width nor the level it
+# re-centres to, and the proxy's level need not match MAS's S$NEER. Both change
+# the reading for today, so results are reported across a few widths and small
+# centre shifts either way (see policy_band.sensitivity_grid).
 SENSITIVITY_WIDTHS = (2.0, 2.5, 3.0)        # band half-width, %
-SENSITIVITY_OFFSETS = (0.0, 0.5, 1.0)       # shift of every re-centre level, %
+SENSITIVITY_OFFSETS = (-0.5, 0.0, 0.5)      # shift of every re-centre level, %
 
 
 def normalize_weights(basket):
@@ -319,7 +319,7 @@ def plot_dashboard(data, index, returns, component_returns, center, weights, ass
     in_band = abs(gap) <= half
     pos_lo, pos_hi = position_range(sens)
     kpis = [
-        ("Position vs centre", f"{gap:+.2f}%", f"{pos_lo:+.1f}% to {pos_hi:+.1f}% if centre is set higher",
+        ("Position vs centre", f"{gap:+.2f}%", f"{pos_lo:+.1f}% to {pos_hi:+.1f}% across centre shifts",
          p["green"] if in_band else p["red"]),
         ("Room to upper edge", f"{half - gap:.2f}%", "before est. ceiling" if gap <= half else "already above",
          p["teal"] if gap <= half else p["red"]),
@@ -335,8 +335,10 @@ def plot_dashboard(data, index, returns, component_returns, center, weights, ass
         fig.text(x, 0.853, sub, color=accent, fontsize=8.5)
 
     # Main chart: corridor, centre, index, outside-band highlight, labelled events.
-    style_ax(ax_neer, "Shadow S$NEER inside the estimated MAS policy band",
-             "Band re-centred and re-sloped on the dates MAS announced; dotted line = unverified event")
+    subtitle = "Band re-centred and re-sloped on the dates MAS announced"
+    if any(not e.verified for e in band_changes_in(index)):
+        subtitle += "; dotted line = unverified event"
+    style_ax(ax_neer, "Shadow S$NEER inside the estimated MAS policy band", subtitle)
     ax_neer.fill_between(index.index, lower, upper, color=p["band"], alpha=0.22, lw=0, label=f"Estimated band (+/-{half:.0f}%)")
     ax_neer.plot(upper, color=p["edge"], lw=0.8, alpha=0.6)
     ax_neer.plot(lower, color=p["edge"], lw=0.8, alpha=0.6)

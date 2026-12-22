@@ -171,7 +171,7 @@ footer p { margin: 4px 0; }
 
   <section class="card">
     <h2>How sure is the position?</h2>
-    <p class="sub">Most of the time outside a ±2% band falls in 2022–24. It comes from one gap of about 1% that opened between the July 2022 re-centre and the October 2022 statement, when a large MYR weight in the rolling basket pushed the proxy up. Two fixes fit the data equally well: a wider band, or a centre about 1% higher than the proxy's re-centre level. The data cannot tell them apart, and they give different answers for today.</p>
+    <p class="sub">With the default settings, the proxy did not leave the ±2% band between MAS's October 2022 re-centre and 22 December 2026. That does not pin today's position down. The centre, the band width and the slopes are all estimates: MAS does not publish them, and its S$NEER level need not match this proxy's. A small shift in the centre still moves today's reading, as the table below shows.</p>
     <p class="sub" id="sens-summary"></p>
     <table class="plain" id="sens-table"></table>
     <p class="legend-note">Use the "Centre level shift" control above to apply a row to every chart. The highlighted row is the current setting.</p>
@@ -223,11 +223,11 @@ footer p { margin: 4px 0; }
     <table class="plain">
       <thead><tr><th>Item</th><th>Status</th><th>Source / method</th></tr></thead>
       <tbody>
-        <tr><td>Dates and direction of policy moves</td><td><span class="status ok">✓ Verified</span></td><td>MAS Monetary Policy Statements (except rows tagged "unverified" in the slope table)</td></tr>
+        <tr><td>Dates and direction of policy moves</td><td><span class="status ok">✓ Verified</span></td><td>MAS Monetary Policy Statements and MAS's table of past decisions</td></tr>
         <tr><td>Basket weights</td><td><span class="status est">≈ Estimated</span></td><td>Frankel-Wei regression: weekly returns, CHF numeraire, 12 currencies</td></tr>
         <tr><td>Slope of each regime</td><td><span class="status est">≈ Estimated</span></td><td>Bank-research style assumptions; you can edit them above</td></tr>
         <tr><td>Band width (±2% default)</td><td><span class="status est">≈ Estimated</span></td><td>Common market estimate; MAS does not disclose it</td></tr>
-        <tr><td>Centre level</td><td><span class="status est">≈ Estimated</span></td><td>Re-centred to the prevailing index level on MAS re-centring dates. Uncertain by about 1%; see "How sure is the position?"</td></tr>
+        <tr><td>Centre level</td><td><span class="status est">≈ Estimated</span></td><td>Re-centred to the prevailing index level on MAS re-centring dates. MAS's own level may sit a little higher or lower; see "How sure is the position?"</td></tr>
         <tr><td>FX prices</td><td><span class="status ok">✓ Observed</span></td><td>Yahoo Finance daily closes. Restricted currencies (CNY, KRW, TWD, INR, IDR) can be stale. One-day spikes that reverse the next day are removed</td></tr>
       </tbody>
     </table>

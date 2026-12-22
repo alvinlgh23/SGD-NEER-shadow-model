@@ -91,4 +91,4 @@ python3 -m http.server 8765 --directory docs
 **还没做的：**
 - 已 commit 并 push 到 GitHub（合并了远端的 `public-site/` Cloudflare 部署改动，merge commit 537afb7）
 - ~~两套网页要选一个~~ 已决定（2026-12-06）：保留 `docs/`，删除旧的 `public-site/`。Cloudflare Pages 改为发布 `docs/`，网址 https://neer.alvin-lim.com，个人网站的 SGD-NEER 案例页已加链接
-- 2026 年 7 月那次 MAS 调整，以及"Late Jan 2027"这个下次声明日期，都还需要核实
+- 2026 年 7 月那次 MAS 调整已对照 MAS 决议表核实（2026-12-22）；"Late Jan 2027"这个下次声明日期仍需核实

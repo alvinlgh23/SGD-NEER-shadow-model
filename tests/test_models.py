@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from basket_inference import constrained_weights, infer_basket, ols_with_se  # noqa: E402
-from mps_calendar import MPSEvent  # noqa: E402
+from mps_calendar import INITIAL_SLOPE, MPS_EVENTS, MPSEvent  # noqa: E402
 from fx_cleaning import remove_reversal_spikes  # noqa: E402
 from policy_band import (band_diagnostics, build_piecewise_center, implied_regime_slopes,  # noqa: E402
                          sensitivity_grid, slope_schedule)
@@ -162,3 +162,56 @@ def test_sensitivity_grid_wider_band_never_worse():
     diag = band_diagnostics(index, center, 0.02)
     # A band as wide as the largest deviation holds every day.
     assert band_diagnostics(index, center, diag["max_deviation_pct"] / 100 + 1e-9)["share_outside_band"] == 0.0
+
+
+# MAS's table of past decisions, Oct 2021 to Oct 2026: (slope move, re-centred).
+# https://www.mas.gov.sg/monetary-policy/past-monetary-policy-decisions
+# Width never changed in this period. Slope levels are estimates, so only the
+# direction of each move is pinned.
+MAS_DECISIONS = {
+    "2021-10-14": ("up", False),
+    "2022-01-25": ("up", False),
+    "2022-04-14": ("up", True),
+    "2022-07-14": ("same", True),
+    "2022-10-14": ("same", True),
+    "2023-04-14": ("same", False),
+    "2023-07-14": ("same", False),
+    "2023-10-13": ("same", False),
+    "2024-01-29": ("same", False),
+    "2024-04-12": ("same", False),
+    "2024-07-26": ("same", False),
+    "2024-10-14": ("same", False),
+    "2025-01-24": ("down", False),
+    "2025-04-14": ("down", False),
+    "2025-07-30": ("same", False),
+    "2025-10-14": ("same", False),
+    "2026-01-29": ("same", False),
+    "2026-04-14": ("up", False),
+    "2026-07-27": ("up", False),
+    "2026-10-14": ("same", False),
+}
+
+
+def _slope_moves():
+    """(event, "up" / "down" / "same") for each calendar row, from slope_after."""
+    previous = INITIAL_SLOPE
+    for event in MPS_EVENTS:
+        change = event.slope_after - previous
+        previous = event.slope_after
+        yield event, "up" if change > 0 else "down" if change < 0 else "same"
+
+
+def test_calendar_matches_mas_decision_table():
+    last = pd.Timestamp(max(MAS_DECISIONS))  # later reviews are not pinned here
+    calendar = {str(e.date.date()): (move, e.action == "recentre") for e, move in _slope_moves() if e.date <= last}
+    assert calendar == MAS_DECISIONS
+
+
+def test_calendar_slopes_agree_with_each_action():
+    assert [e.date for e in MPS_EVENTS] == sorted(e.date for e in MPS_EVENTS)
+    for event, move in _slope_moves():
+        if event.action == "recentre":
+            # A re-centre may come with a slope rise (April 2022) or leave the slope alone.
+            assert move == MAS_DECISIONS[str(event.date.date())][0], event
+        else:
+            assert move == {"slope_up": "up", "slope_down": "down", "hold": "same"}[event.action], event

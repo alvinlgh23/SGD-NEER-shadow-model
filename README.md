@@ -50,53 +50,53 @@ shift and with a +1% shift, and logs the outcome to the console.
 3. **Draws a piecewise policy band** (`mps_calendar.py`, `policy_band.py`).
    The band follows the dated MAS policy calendar: slope changes on slope
    dates, and re-centring at the prevailing level on re-centre dates. After
-   the last re-centre (July 2022) the band has no fitted parameters, so time
+   the last re-centre (October 2022) the band has no fitted parameters, so time
    spent outside it is a real test of the slope assumptions.
 
-## Current findings (data to 6 Dec 2026)
+## Current findings (data to 22 Dec 2026)
 
-| | Hand-set weights + single slope (old) | Inferred rolling weights + MPS calendar (new) |
+Both columns use the MPS calendar; only the basket weights differ.
+
+| | Hand-set weights | Inferred rolling weights (default) |
 |---|---|---|
-| Days outside ±2% band | 85% | 37% |
-| Latest position vs centre | +2.0% (at the upper edge) | +0.8% (upper half) |
+| Days outside ±2% band | 67% | 0.7% (9 days) |
+| Latest position vs centre | +2.2% (above the band) | +1.5% (upper half) |
 
 - The basket explains about 93% of weekly SGD moves over the full sample (R² 0.93), and about 97% over the latest 104-week window.
 - USD (~21%) and EUR (~13–14%) carry the largest inferred weights. CNY is
-  far below the 20% often assumed: about 8% over the full sample and about 4%
+  far below the 20% often assumed: about 8% over the full sample and about 3%
   in the latest window, partly because it moves closely with USD.
-- The rolling weights show USD's weight rising through 2022–24 and easing
-  since 2025.
-- Remaining time outside the band is concentrated in 2023–24 (83% and 74% of
-  days); 2025–26 has none. It comes from one gap of about 1% that opened
-  between the July 2022 re-centre and the October 2022 statement: the proxy
-  rose 3.4% in 3.5 months, about 1.4 points of it from MYR, which had a 23%
-  weight in the rolling window at the time.
-- Two one-parameter fixes explain it almost fully, and the data cannot tell
-  them apart:
+- The rolling weights show USD's weight rising through 2022, staying high to
+  2024, and lower since 2025.
+- **Since the October 2022 re-centre the proxy has not left the ±2% band.** It
+  has stayed above the estimated centre throughout, by up to 1.95%. All 9 days
+  outside the band fall between 22 June and 13 July 2022.
+- The centre, width and slopes are still estimates. Days outside the band
+  under other centres and widths:
 
   | Days outside band | ±2% | ±2.5% | ±3% |
   |---|---|---|---|
-  | Centre as estimated | 37% | 10% | 1% |
-  | Centre +0.5% | 9% | 1% | 0% |
-  | Centre +1.0% | 1% | 0% | 0% |
+  | Centre −0.5% | 13% | 0.7% | 0% |
+  | Centre as estimated | 0.7% | 0% | 0% |
+  | Centre +0.5% | 0% | 0% | 0% |
 
-  Checked and ruled out as the cause: bad Yahoo ticks, the re-centre lookback
-  length, and the slopes (Oct 2022 would need about 3% p.a. instead of 2%).
-- **So the current position is uncertain by about 1 point:** +0.8% with the
-  centre as estimated, about −0.2% if the centre is 1% higher. A ±3.4% band
-  would hold every day since January 2022.
+- **A small centre shift still moves today's reading:** +1.5% with the centre
+  as estimated, about +2.0% (at the upper edge) if the centre is 0.5% lower,
+  and about +1.0% if it is 0.5% higher. A ±2.34% band would hold every day
+  since January 2022.
 
 ## Accuracy notes
 
 - MAS does not disclose the basket, weights, centre, slope or band width.
   Everything here is an estimate.
 - Slopes in `mps_calendar.py` are analyst-style assumptions. The *direction*
-  of each change comes from MAS statements. Rows marked `verified=False`
-  (currently July 2026) rely on press reports; check them against
-  [MAS monetary policy statements](https://www.mas.gov.sg/monetary-policy).
+  of each change, and whether MAS re-centred, follow
+  [MAS's table of past decisions](https://www.mas.gov.sg/monetary-policy/past-monetary-policy-decisions),
+  and `tests/test_models.py` pins the calendar to it up to October 2026. Mark a
+  new row `verified=False` if it rests only on press reports.
 - Restricted currencies (CNY, KRW, TWD, INR, IDR) use Yahoo quotes, which can
   be stale or noisy. One-day spikes above 2% that reverse the next day are
-  removed (`fx_cleaning.py`); THB alone had about 60 of them since 2022. The
+  removed (`fx_cleaning.py`); THB alone had more than 60 of them since 2022. The
   latest day cannot be checked this way, so a bad tick there stays until the
   next update.
 - Weekly returns are used for the regression because Asian and Western FX
